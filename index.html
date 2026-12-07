@@ -24,6 +24,10 @@ main{max-width:640px;margin:0 auto;padding:16px 14px 40px}
 #cloud{font-size:13px;color:var(--mut)}
 .miss{border-color:var(--bad)!important;outline:2px solid var(--bad);outline-offset:1px}
 #todo{margin:0 0 8px;text-align:center;font-size:14px}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:8px}
+.th{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th button{position:absolute;top:3px;right:3px;padding:1px 7px;font-size:13px;line-height:1.4}
 .ov{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:center;justify-content:center;padding:16px;z-index:50}
 .ov.on{display:flex}
 .dlg{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;padding:16px;max-width:420px;width:100%;max-height:85vh;overflow:auto}
@@ -116,6 +120,15 @@ button.sm{font-size:14px}
 <h2>Timelog (máx. 4)</h2>
 <div id="times"></div>
 <button class="sm" type="button" id="addTime">+ Agregar línea</button>
+</section>
+
+<section class="card">
+<h2>Fotos (máx. 8)</h2>
+<div class="bar" style="justify-content:flex-start;gap:8px;margin:0 0 10px"><button class="sm" type="button" id="bCam">Tomar foto</button><button class="sm" type="button" id="bGal">Galería</button></div>
+<input type="file" id="cam" accept="image/*" capture="environment" hidden>
+<input type="file" id="gal" accept="image/*" multiple hidden>
+<div class="thumbs" id="thumbs"></div>
+<div class="sub" id="pcount"></div>
 </section>
 
 <section class="card">
@@ -313,6 +326,44 @@ function build(){
   var sg=sigImage();
   if(sg){var h=40,w=h*sg.ratio;if(w>285){w=285;h=w/sg.ratio}
     try{doc.addImage(sg.url,"PNG",82*S,(825+(40-h)/2)*S,w*S,h*S)}catch(e){}}
+  if(photos.length){
+    var per=4,np=Math.ceil(photos.length/per),tot=1+np;
+    var v=function(id){return $(id).value.trim()},info=[];
+    if(v("ticket"))info.push(["TICKET #",v("ticket")]);
+    info.push(["REPORT NO.",v("rno")]);
+    info.push(["DATE",fmtDate($("rdate").value||today())]);
+    if(v("contact"))info.push(["CONTACT",v("contact")]);
+    if(v("serial"))info.push(["SERIAL NO.",v("serial")]);
+    if(v("asset"))info.push(["ASSET CODE",v("asset")]);
+    if(v("engineer"))info.push(["FIELD ENGINEER",v("engineer")]);
+    var cw3=(528-24)/3,infoBottom=64+28*(1+Math.ceil(info.length/3));
+    var pfield=function(label,val,x,y,w){
+      doc.setFont("helvetica","bold");doc.setFontSize(7);doc.setTextColor(90);doc.text(label,x,y);
+      doc.setFont("helvetica","normal");doc.setTextColor(0);var z=11.5;doc.setFontSize(z);
+      while(z>6&&doc.getTextWidth(val||"")>w-4){z-=.5;doc.setFontSize(z)}
+      doc.text(val||"",x+2,y+13);doc.setDrawColor(150);doc.setLineWidth(.5);doc.line(x,y+16,x+w,y+16);
+    };
+    var cw=254,gx=20,gy=18,x0=40,y0=infoBottom,ch=Math.floor((748-y0-gy)/2);
+    for(var pg=0;pg<np;pg++){
+      doc.addPage();
+      doc.setFont("helvetica","bold");doc.setFontSize(18);doc.setTextColor(0);doc.text("SERVICE REPORT - PHOTOS",40,40);
+      var first=pg*per+1,last=Math.min(photos.length,(pg+1)*per);
+      doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(60);
+      doc.text("Page "+(pg+2)+" of "+tot+"   |   Photos "+first+(last>first?"-"+last:"")+" of "+photos.length,568,40,{align:"right"});
+      doc.setDrawColor(0);doc.setLineWidth(1);doc.line(40,50,568,50);
+      pfield("CUSTOMER",$("customer").value.trim(),40,64,528);
+      info.forEach(function(it,n){pfield(it[0],it[1],40+(n%3)*(cw3+12),92+Math.floor(n/3)*28,cw3)});
+      doc.setDrawColor(0);doc.setLineWidth(1);doc.line(40,infoBottom-8,568,infoBottom-8);
+      for(var q=0;q<per;q++){
+        var idx=pg*per+q;if(idx>=photos.length)break;
+        var cx=x0+(q%2)*(cw+gx),cy=y0+Math.floor(q/2)*(ch+gy),ph=photos[idx];
+        doc.setDrawColor(160);doc.setLineWidth(.6);doc.rect(cx,cy,cw,ch);
+        doc.setFont("helvetica","normal");doc.setFontSize(8);doc.setTextColor(90);doc.text("PHOTO "+(idx+1),cx+4,cy+10);
+        var aw=cw-8,ah=ch-20,sc=Math.min(aw/ph.w,ah/ph.h),dw=ph.w*sc,dh=ph.h*sc;
+        try{doc.addImage(ph.u,"JPEG",cx+(cw-dw)/2,cy+16+(ah-dh)/2,dw,dh)}catch(e){}
+      }
+    }
+  }
   return doc;
 }
 
@@ -351,10 +402,53 @@ $("reset").onclick=function(){
   IDS.forEach(function(i){$(i).value=""});
   [].forEach.call(document.querySelectorAll("input[type=checkbox]"),function(c){c.checked=false});
   try{localStorage.removeItem("svc-rid")}catch(e){}
-  seed();$("rdate").value=today();$("rno").value=newNo();sizePad();removeSig();showMiss=false;save();say("");updBar();refresh();
+  seed();$("rdate").value=today();$("rno").value=newNo();sizePad();removeSig();photos=[];savePhotos();renderPhotos();showMiss=false;save();say("");updBar();refresh();
 };
 
 
+
+
+/* ===== fotos: hojas 2 y 3 del PDF ===== */
+var PK=K+"-photos",MAXP=8,photos=[];
+function loadPhotos(){try{photos=JSON.parse(localStorage.getItem(PK)||"[]")||[]}catch(e){photos=[]}renderPhotos()}
+function savePhotos(){try{localStorage.setItem(PK,JSON.stringify(photos));return true}catch(e){say("No hay espacio para guardar las fotos en el borrador. Se usarán en este PDF, pero no se recuperarán si cierras la app.",true);return false}}
+function renderPhotos(){
+  var t=$("thumbs");t.innerHTML="";
+  photos.forEach(function(p,i){
+    var d=document.createElement("div");d.className="th";
+    var im=document.createElement("img");im.src=p.u;im.alt="Foto "+(i+1);
+    var x=document.createElement("button");x.type="button";x.textContent="✕";x.setAttribute("aria-label","Quitar foto "+(i+1));
+    x.onclick=function(){photos.splice(i,1);savePhotos();renderPhotos()};
+    d.appendChild(im);d.appendChild(x);t.appendChild(d);
+  });
+  var n=photos.length;
+  $("pcount").textContent=n?(n+" foto"+(n>1?"s":"")+" · "+(n>4?"hojas 2 y 3":"hoja 2")+" del PDF"):"Las fotos se agregan al PDF en la hoja 2 (y en la 3 si hacen falta).";
+  $("bCam").disabled=$("bGal").disabled=n>=MAXP;
+}
+function shrink(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){
+      var k=Math.min(1,1280/Math.max(im.width,im.height)),w=Math.round(im.width*k),h=Math.round(im.height*k),c=document.createElement("canvas");
+      c.width=w;c.height=h;var g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);
+      URL.revokeObjectURL(u);res({u:c.toDataURL("image/jpeg",.78),w:w,h:h});
+    };
+    im.onerror=function(){URL.revokeObjectURL(u);rej(new Error("img"))};
+    im.src=u;
+  });
+}
+async function addFiles(list){
+  var f=[].slice.call(list||[]);if(!f.length)return;
+  for(var i=0;i<f.length;i++){
+    if(photos.length>=MAXP){say("Máximo "+MAXP+" fotos (hojas 2 y 3).",true);break}
+    try{photos.push(await shrink(f[i]))}catch(e){say("No se pudo leer una de las fotos.",true)}
+  }
+  savePhotos();renderPhotos();
+}
+$("bCam").onclick=function(){$("cam").click()};
+$("bGal").onclick=function(){$("gal").click()};
+$("cam").onchange=function(){addFiles(this.files);this.value=""};
+$("gal").onchange=function(){addFiles(this.files);this.value=""};
 
 /* ===== recordatorio de campos faltantes ===== */
 var showMiss=false;
@@ -467,7 +561,7 @@ updBar();
 
 seed();load();if(!$("rdate").value)$("rdate").value=today();if(!$("rno").value.trim()){$("rno").value=newNo();save()}
 $("rno").addEventListener("input",function(){var v=this.value.trim();if(/^27\d{4}$/.test(v)){try{localStorage.setItem("svc-last",v)}catch(e){}}});
-$("rno").addEventListener("change",function(){if(!this.value.trim()){this.value=newNo();save()}});sizePad();restoreSig();refresh();
+$("rno").addEventListener("change",function(){if(!this.value.trim()){this.value=newNo();save()}});sizePad();restoreSig();loadPhotos();refresh();
 })();
 </script>
 <script>if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
