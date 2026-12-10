@@ -515,7 +515,7 @@ function record(){
     address:$("address").value,contact:$("contact").value,contact_title:$("ctitle").value,ticket:$("ticket").value,serial_no:$("serial").value,asset_code:$("asset").value,
     arrive_time:$("arrive").value||null,finish_time:$("finish").value||null,call_types:checked("type"),
     visit_status:st==="Complete"?"complete":(st==="Return req."?"return_req":null),reason:$("reason").value,
-    parts:parts,timelog:times,engineer:$("engineer").value,signer_name:$("signer").value,signature:sg?sg.url:null,photos:photos.filter(function(p){return p.path}).map(function(p){return{path:p.path,w:p.w,h:p.h}})};
+    parts:parts,timelog:times,engineer:$("engineer").value,signer_name:$("signer").value,signature:sg?sg.url:null,photos:photoRefs()};
 }
 function updBar(){
   var n=Object.keys(getQ()).length,t;
@@ -532,7 +532,7 @@ async function sync(){
   syncing=true;lastErr="";
   try{
     for(var i=0;i<ids.length;i++){
-      var rec=q[ids[i]];if(rec.id===rid()){await uploadPending();rec.photos=photos.filter(function(p){return p.path}).map(function(p){return{path:p.path,w:p.w,h:p.h}});var qq=getQ();qq[rec.id]=rec;setQ(qq)}
+      var rec=q[ids[i]];if(rec.id===rid()){await uploadPending();rec.photos=photoRefs();var qq=getQ();qq[rec.id]=rec;setQ(qq)}
       var r=await sb.from("service_reports").upsert(rec,{onConflict:"id"});
       if(r.error){lastErr=r.error.message||"error";if(!/network|fetch|Failed/i.test(lastErr))continue;break}
       var cur=getQ();if(JSON.stringify(cur[rec.id])===JSON.stringify(rec)){delete cur[rec.id];setQ(cur)}
@@ -570,6 +570,7 @@ updBar();
 
 
 /* ===== fotos en la nube (bucket privado por usuario) ===== */
+function photoRefs(){return photos.filter(function(p){return p.path}).map(function(p){return{path:p.path,w:p.w,h:p.h}})}
 function queueNow(){try{enqueue(record())}catch(e){}sync()}
 async function uploadPending(){
   var uid=(await sb.auth.getUser()).data.user.id,changed=false;
@@ -613,7 +614,7 @@ function loadRecord(r){
   try{localStorage.setItem("svc-rid",r.id)}catch(e){}
   photos=[];savePhotos();renderPhotos();loadCloudPhotos(r);
   save();refresh();updBar();
-  say("Reporte cargado. Revisa y vuelve a guardar. La firma y las fotos hay que volver a ponerlas.");
+  say("Reporte cargado. Revisa y vuelve a guardar. La firma hay que volver a ponerla.");
 }
 async function loadVersions(rec){
   var V=$("recallv");V.textContent="Versiones anteriores:";
