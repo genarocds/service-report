@@ -426,7 +426,7 @@ function renderPhotos(){
     var d=document.createElement("div");d.className="th";
     var im=document.createElement("img");im.src=p.u;im.alt="Foto "+(i+1);
     var x=document.createElement("button");x.type="button";x.textContent="✕";x.setAttribute("aria-label","Quitar foto "+(i+1));
-    x.onclick=function(){photos.splice(i,1);savePhotos();renderPhotos()};
+    x.onclick=function(){var old=photos[i];photos.splice(i,1);savePhotos();renderPhotos();if(old&&old.path&&sb&&authed)sb.storage.from("reportes-fotos").remove([old.path]);queueNow()};
     d.appendChild(im);d.appendChild(x);t.appendChild(d);
   });
   var n=photos.length;
@@ -451,7 +451,7 @@ async function addFiles(list){
     if(photos.length>=MAXP){say("Máximo "+MAXP+" fotos (hojas 2 y 3).",true);break}
     try{photos.push(await shrink(f[i]))}catch(e){say("No se pudo leer una de las fotos.",true)}
   }
-  savePhotos();renderPhotos();
+  savePhotos();renderPhotos();queueNow();
 }
 $("bCam").onclick=function(){$("cam").click()};
 $("bGal").onclick=function(){$("gal").click()};
@@ -515,7 +515,7 @@ function record(){
     address:$("address").value,contact:$("contact").value,contact_title:$("ctitle").value,ticket:$("ticket").value,serial_no:$("serial").value,asset_code:$("asset").value,
     arrive_time:$("arrive").value||null,finish_time:$("finish").value||null,call_types:checked("type"),
     visit_status:st==="Complete"?"complete":(st==="Return req."?"return_req":null),reason:$("reason").value,
-    parts:parts,timelog:times,engineer:$("engineer").value,signer_name:$("signer").value,signature:sg?sg.url:null};
+    parts:parts,timelog:times,engineer:$("engineer").value,signer_name:$("signer").value,signature:sg?sg.url:null,photos:photos.filter(function(p){return p.path}).map(function(p){return{path:p.path,w:p.w,h:p.h}})};
 }
 function updBar(){
   var n=Object.keys(getQ()).length,t;
@@ -532,7 +532,8 @@ async function sync(){
   syncing=true;lastErr="";
   try{
     for(var i=0;i<ids.length;i++){
-      var rec=q[ids[i]],r=await sb.from("service_reports").upsert(rec,{onConflict:"id"});
+      var rec=q[ids[i]];if(rec.id===rid()){await uploadPending();rec.photos=photos.filter(function(p){return p.path}).map(function(p){return{path:p.path,w:p.w,h:p.h}});var qq=getQ();qq[rec.id]=rec;setQ(qq)}
+      var r=await sb.from("service_reports").upsert(rec,{onConflict:"id"});
       if(r.error){lastErr=r.error.message||"error";if(!/network|fetch|Failed/i.test(lastErr))continue;break}
       var cur=getQ();if(JSON.stringify(cur[rec.id])===JSON.stringify(rec)){delete cur[rec.id];setQ(cur)}
     }
@@ -567,6 +568,35 @@ if(sb){
 window.addEventListener("online",sync);
 updBar();
 
+
+/* ===== fotos en la nube (bucket privado por usuario) ===== */
+function queueNow(){try{enqueue(record())}catch(e){}sync()}
+async function uploadPending(){
+  var uid=(await sb.auth.getUser()).data.user.id,changed=false;
+  for(var i=0;i<photos.length;i++){
+    if(photos[i].path)continue;
+    var blob=await (await fetch(photos[i].u)).blob();
+    var path=uid+"/"+rid()+"/"+Date.now()+"-"+i+".jpg";
+    var up=await sb.storage.from("reportes-fotos").upload(path,blob,{contentType:"image/jpeg",upsert:false});
+    if(up.error)throw new Error(up.error.message);
+    photos[i].path=path;changed=true;
+  }
+  if(changed)savePhotos();
+}
+var photoSeq=0;
+async function loadCloudPhotos(r){
+  var seq=++photoSeq,list=(r.photos||[]).slice(0,MAXP),out=[];
+  for(var i=0;i<list.length;i++){
+    try{
+      var d=await sb.storage.from("reportes-fotos").download(list[i].path);
+      if(d.error)throw d.error;
+      var u=await new Promise(function(res,rej){var fr=new FileReader();fr.onload=function(){res(fr.result)};fr.onerror=rej;fr.readAsDataURL(d.data)});
+      out.push({u:u,w:list[i].w,h:list[i].h,path:list[i].path});
+    }catch(e){say("Una foto no se pudo cargar desde la nube.",true)}
+  }
+  if(seq!==photoSeq)return;
+  photos=out;savePhotos();renderPhotos();
+}
 /* ===== Recordar: reportes y últimas 3 versiones desde la nube ===== */
 function fmtWhen(s){try{return new Date(s).toLocaleString("es-PR",{dateStyle:"short",timeStyle:"short"})}catch(e){return s||""}}
 function btn(txt,fn){var b=document.createElement("button");b.className="sm";b.type="button";b.style.cssText="display:block;width:100%;text-align:left;margin:6px 0";b.textContent=txt;b.onclick=fn;return b}
@@ -581,6 +611,7 @@ function loadRecord(r){
   $("times").innerHTML="";(r.timelog||[]).slice(0,MT).forEach(function(t){addTime();var row=$("times").lastChild,n=row.querySelectorAll("input");n[0].value=t.date||"";n[1].value=t.hours||"";if(t.type)row.querySelector("select").value=t.type});
   if(!(r.timelog||[]).length)addTime();
   try{localStorage.setItem("svc-rid",r.id)}catch(e){}
+  photos=[];savePhotos();renderPhotos();loadCloudPhotos(r);
   save();refresh();updBar();
   say("Reporte cargado. Revisa y vuelve a guardar. La firma y las fotos hay que volver a ponerlas.");
 }
