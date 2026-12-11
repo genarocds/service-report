@@ -454,8 +454,12 @@ $("makeDoc").onclick=async function(){
     var nm=($("rno").value?$("rno").value+"_":"")+($("customer").value.trim().replace(/[^\w\-]+/g,"_")||"cliente")+"_"+d+".docx";
     var f2=new File([blob],nm,{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
     var mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
-    if(mobile&&navigator.canShare&&navigator.canShare({files:[f2]})){await navigator.share({files:[f2],title:"Service Report"});say("Word listo ✔")}
-    else{var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);say("Word descargado ✔")}
+    var shared=false;
+    if(mobile&&navigator.canShare&&navigator.canShare({files:[f2]})){
+      try{await navigator.share({files:[f2],title:"Service Report"});shared=true;say("Word listo ✔")}
+      catch(err){if(err&&err.name==="AbortError"){say("Cancelado.");return}}
+    }
+    if(!shared){var u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(function(){URL.revokeObjectURL(u)},4000);say("Word descargado ✔")}
   }catch(e){
     if(e&&(e.code==="declined"||e.name==="AbortError"))say("Cancelado.");
     else{console.error(e);say("No se pudo guardar el Word: "+(e&&e.message||e),true)}
