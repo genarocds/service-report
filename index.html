@@ -454,8 +454,9 @@ $("makeDoc").onclick=async function(){
     var nm=($("rno").value?$("rno").value+"_":"")+($("customer").value.trim().replace(/[^\w\-]+/g,"_")||"cliente")+"_"+d+".docx";
     var f2=new File([blob],nm,{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});
     var mobile=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&/Mac/.test(navigator.platform));
-    var shared=false;
-    if(mobile&&navigator.canShare&&navigator.canShare({files:[f2]})){
+    var shared=false,dl2=null;try{if(window.claude&&window.claude.use)dl2=await window.claude.use("downloads")}catch(e){}
+    if(dl2){await dl2.save({filename:nm,data:blob});shared=true;say("Word listo ✔")}
+    else if(mobile&&navigator.canShare&&navigator.canShare({files:[f2]})){
       try{await navigator.share({files:[f2],title:"Service Report"});shared=true;say("Word listo ✔")}
       catch(err){if(err&&err.name==="AbortError"){say("Cancelado.");return}}
     }
