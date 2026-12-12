@@ -611,7 +611,8 @@ async function sync(){
   try{
     for(var i=0;i<ids.length;i++){
       var rec=q[ids[i]];curId=rec.id;if(rec.id===rid()){await uploadPending();rec.photos=photoRefs();var qq=getQ();qq[rec.id]=rec;setQ(qq)}
-      var r=await sb.from("service_reports").upsert(rec,{onConflict:"id"});
+      var payload=Object.assign({},rec);delete payload.lastError;delete payload.lastErrorAt;
+      var r=await sb.from("service_reports").upsert(payload,{onConflict:"id"});
       if(r.error){lastErr=r.error.message||"error";markErr(rec.id,lastErr);if(!/network|fetch|Failed/i.test(lastErr))continue;break}
       var cur=getQ();if(JSON.stringify(cur[rec.id])===JSON.stringify(rec)){delete cur[rec.id];setQ(cur)}
     }
