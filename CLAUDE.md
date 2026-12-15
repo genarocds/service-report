@@ -30,7 +30,7 @@ No hay sistema de build, gestor de paquetes ni framework. No introduzcas ninguno
 | Fotos del borrador | IndexedDB (`svcreport` / `kv`) | `svcreport-draft-v2-photos` |
 | Cola de sincronización | `localStorage` | `svc-queue` |
 | Identificador local del reporte | `localStorage` | `svc-rid` |
-| Último número de reporte | `localStorage` | `svc-last` |
+| Bloque de números de reporte reservados | `localStorage` | `svc-no-pool` |
 
 Firma y fotos están en IndexedDB porque `localStorage` (~5 MB) se llenaba y los guardados fallaban en silencio. Si existe un valor antiguo en `localStorage` con esas claves, se migra automáticamente a IndexedDB (`legacyMigra`).
 
@@ -43,7 +43,7 @@ Firma y fotos están en IndexedDB porque `localStorage` (~5 MB) se llenaba y los
 5. **Respeta el uso sin conexión.** Prueba online y offline al tocar persistencia local, caché del service worker, dependencias CDN o sincronización.
 6. **Valida en móvil.** La app usa cámara/galería, firma con punteros táctiles y APIs de descarga/compartir.
 7. **Muestra los fallos.** Informa al usuario cuando falle una librería PDF/Word, el guardado de fotos o firma, la autenticación o la sincronización.
-8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v7`). La estrategia es *cache-first* con actualización en segundo plano.
+8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v8`). La estrategia es *cache-first* con actualización en segundo plano.
 9. **Dependencias.** No añadas librerías ni cambies versiones de CDN sin explicar el motivo y comprobar compatibilidad.
 10. **Documentación al día.** Actualiza `Readme.md` y este archivo cuando cambien arquitectura, configuración o comportamiento visible.
 11. **Sin secretos en el repo.** Nunca subas claves `service_role`, contraseñas ni tokens privados. Solo la clave pública (anon) va en el cliente.
@@ -62,7 +62,7 @@ No hay suite automatizada. Tras cambios relevantes, prueba manualmente:
 
 - [ ] La app carga en escritorio y móvil.
 - [ ] Los campos se guardan y se restauran al recargar.
-- [ ] La numeración de reportes sigue siendo consistente.
+- [ ] Los números de reporte no se repiten (dos equipos, reset y sin conexión).
 - [ ] Partes y tiempos se agregan y se restauran.
 - [ ] Firma: dibujar, borrar y restaurar.
 - [ ] Fotos: seleccionar/capturar, quitar, límite de 8.
@@ -93,3 +93,10 @@ Esta revisión confirma la implementación del navegador, pero no la configuraci
 4. Haz el cambio más pequeño que quede completo.
 5. Ejecuta las comprobaciones disponibles (`node --check` sobre los scripts inline como mínimo) y las pruebas manuales de arriba.
 6. Informa qué cambió y qué no pudo verificarse.
+
+## Números de reporte
+
+- Son únicos en la nube. El equipo toma números de un bloque (hasta 5 en `svc-no-pool`) que reserva el servidor con `reserve_report_nos` (ver `supabase/migrations/20261215_report_numbers.sql`).
+- El campo `No. de reporte` es de solo lectura. No vuelvas a generar números en el cliente ni a aceptar escritura manual.
+- Si un número ya existe en la nube, la sincronización muestra el error y conserva el reporte en cola. No lo sobrescribas.
+- Sin conexión, solo se usan números ya reservados. Si el bloque está vacío, la app pide conexión.
