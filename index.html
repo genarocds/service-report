@@ -86,7 +86,7 @@ body.locked #aX{display:none}
 <section class="card">
 <h2>Cliente</h2>
 <div class="g2">
-<label class="f">No. de reporte<input type="text" id="rno" inputmode="numeric" maxlength="12" autocomplete="off"></label>
+<label class="f">No. de reporte<input type="text" id="rno" inputmode="numeric" maxlength="12" autocomplete="off" readonly></label>
 <label class="f">Fecha / Date<input type="date" id="rdate"></label>
 </div>
 <label class="f">Customer name<input type="text" id="customer" autocomplete="off"></label>
@@ -267,7 +267,29 @@ function sigImage(){
 }
 
 function fmtTime(t){if(!t)return"";var p=t.split(":"),h=+p[0],ap=h>=12?"PM":"AM";h=h%12||12;return h+":"+p[1]+" "+ap}
-function newNo(){var n=270000;try{n=parseInt(localStorage.getItem("svc-last"),10)||270000}catch(e){}n=(n<270000||n>=279999)?270001:n+1;try{localStorage.setItem("svc-last",String(n))}catch(e){}return String(n)}
+/* ===== números de reporte: únicos en la nube. El equipo usa un bloque reservado por el servidor (función reserve_report_nos) ===== */
+var NK="svc-no-pool",NOPOOL=5,refilling=false;
+function poolGet(){try{var a=JSON.parse(localStorage.getItem(NK)||"[]");return Array.isArray(a)?a:[]}catch(e){return[]}}
+function poolSet(a){try{localStorage.setItem(NK,JSON.stringify(a))}catch(e){}}
+async function refillNos(){
+  if(!sb||!authed||refilling)return;
+  var p=poolGet();if(p.length>=NOPOOL)return;
+  refilling=true;
+  try{
+    var r=await sb.rpc("reserve_report_nos",{n:NOPOOL*2-p.length});
+    if(r.error)throw r.error;
+    poolSet(poolGet().concat((r.data||[]).map(String)));
+  }catch(e){}
+  refilling=false;
+  if(!$("rno").value.trim())assignNo();
+}
+// pone un número reservado en el formulario si está vacío
+function assignNo(){
+  var f=$("rno");if(f.value.trim())return true;
+  var p=poolGet();
+  if(!p.length){say("Conéctate a internet para reservar el número de reporte.",true);refillNos();return false}
+  f.value=p.shift();poolSet(p);refillNos();return true;
+}
 function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
 function fmtDate(d){if(!d)return"";var p=d.split("-");return p[1]+"/"+p[2]+"/"+p[0]}
 function checked(n){return[].filter.call(document.getElementsByName(n),function(c){return c.checked}).map(function(c){return c.value})}
@@ -492,7 +514,7 @@ $("reset").onclick=function(){
   IDS.forEach(function(i){$(i).value=""});
   [].forEach.call(document.querySelectorAll("input[type=checkbox]"),function(c){c.checked=false});
   try{localStorage.removeItem("svc-rid")}catch(e){}
-  seed();$("rdate").value=today();$("rno").value=newNo();sizePad();removeSig();photos=[];savePhotos();renderPhotos();showMiss=false;save();say("");updBar();refresh();
+  seed();$("rdate").value=today();$("rno").value="";assignNo();sizePad();removeSig();photos=[];savePhotos();renderPhotos();showMiss=false;save();say("");updBar();refresh();
 };
 
 
@@ -661,12 +683,17 @@ function renderSync(){
 }
 function clearErr(id){var q=getQ();if(q[id]){delete q[id].lastError;delete q[id].lastErrorAt;setQ(q)}updBar()}
 function fixNo(id){
+  // con números del servidor no se escribe a mano: toma el siguiente número reservado
   var q=getQ(),r=q[id];if(!r)return;
-  var n=prompt("Nuevo número para el reporte "+(r.report_no||"")+":",r.report_no||"");
-  if(n===null||!(n=n.trim())||n===r.report_no)return;
+  var p=poolGet();
+  if(!p.length){say("Conéctate a internet para reservar un número nuevo.",true);refillNos();return}
+  var n=p[0];
+  if(!confirm("¿Darle al reporte "+(r.report_no||"")+" el número nuevo "+n+"? El número viejo no se usará."))return;
+  p.shift();poolSet(p);
+  q=getQ();r=q[id];if(!r)return;
   r.report_no=n;delete r.lastError;delete r.lastErrorAt;setQ(q);
   if(id===rid()&&$("rno"))$("rno").value=n;
-  updBar();sync();
+  refillNos();updBar();sync();
 }
 function dropQ(id){
   var r=getQ()[id];if(!r)return;
@@ -684,6 +711,7 @@ function updBar(){
   if($("syncp")&&!$("syncp").hidden)renderSync();
   if(sessChecked||!sb)document.body.classList.toggle("locked",!(sb&&authed));
   if(sb&&authed&&!pad.width)sizePad();
+  if(sb&&authed)refillNos();
 }
 async function sync(){
   if(!sb||syncing||!authed)return;
@@ -691,10 +719,12 @@ async function sync(){
   syncing=true;lastErr="";var curId=null;
   try{
     for(var i=0;i<ids.length;i++){
-      var rec=q[ids[i]];curId=rec.id;if(rec.id===rid()){await uploadPending();rec.photos=photoRefs();var qq=getQ();qq[rec.id]=rec;setQ(qq)}
+      var rec=q[ids[i]];curId=rec.id;
+      if(!rec.report_no){markErr(rec.id,"Falta el número de reporte");continue}
+      if(rec.id===rid()){await uploadPending();rec.photos=photoRefs();var qq=getQ();qq[rec.id]=rec;setQ(qq)}
       var payload=Object.assign({},rec);delete payload.lastError;delete payload.lastErrorAt;
       var r=await sb.from("service_reports").upsert(payload,{onConflict:"id"});
-      if(r.error){lastErr=r.error.message||"error";markErr(rec.id,lastErr);if(!/network|fetch|Failed/i.test(lastErr))continue;break}
+      if(r.error){lastErr=r.error.code==="23505"?"El número "+rec.report_no+" ya existe en la nube. Toca Cambiar número para darle uno nuevo.":(r.error.message||"error");markErr(rec.id,lastErr);if(!/network|fetch|Failed/i.test(lastErr))continue;break}
       var cur=getQ();if(JSON.stringify(cur[rec.id])===JSON.stringify(rec)){delete cur[rec.id];setQ(cur)}
     }
   }catch(e){lastErr=String(e&&e.message||e);markErr(curId,lastErr)}
@@ -799,9 +829,8 @@ async function openRecall(){
 $("recall").onclick=openRecall;
 /* ===== fin Supabase ===== */
 
-seed();load();if(!$("rdate").value)$("rdate").value=today();if(!$("rno").value.trim()){$("rno").value=newNo();save()}
-$("rno").addEventListener("input",function(){var v=this.value.trim();if(/^27\d{4}$/.test(v)){try{localStorage.setItem("svc-last",v)}catch(e){}}});
-$("rno").addEventListener("change",function(){if(!this.value.trim()){this.value=newNo();save()}});sizePad();restoreSig();loadPhotos();refresh();
+seed();load();if(!$("rdate").value)$("rdate").value=today();if(!$("rno").value.trim()){assignNo();save()}
+sizePad();restoreSig();loadPhotos();refresh();
 })();
 </script>
 <script>if("serviceWorker" in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});</script>
