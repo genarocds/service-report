@@ -43,7 +43,7 @@ Firma y fotos están en IndexedDB porque `localStorage` (~5 MB) se llenaba y los
 5. **Respeta el uso sin conexión.** Prueba online y offline al tocar persistencia local, caché del service worker, dependencias CDN o sincronización.
 6. **Valida en móvil.** La app usa cámara/galería, firma con punteros táctiles y APIs de descarga/compartir.
 7. **Muestra los fallos.** Informa al usuario cuando falle una librería PDF/Word, el guardado de fotos o firma, la autenticación o la sincronización.
-8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v8`). La estrategia es *cache-first* con actualización en segundo plano.
+8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v8b`). La estrategia es *cache-first* con actualización en segundo plano.
 9. **Dependencias.** No añadas librerías ni cambies versiones de CDN sin explicar el motivo y comprobar compatibilidad.
 10. **Documentación al día.** Actualiza `Readme.md` y este archivo cuando cambien arquitectura, configuración o comportamiento visible.
 11. **Sin secretos en el repo.** Nunca subas claves `service_role`, contraseñas ni tokens privados. Solo la clave pública (anon) va en el cliente.
@@ -98,5 +98,5 @@ Esta revisión confirma la implementación del navegador, pero no la configuraci
 
 - Son únicos en la nube. El equipo toma números de un bloque (hasta 5 en `svc-no-pool`) que reserva el servidor con `reserve_report_nos` (ver `supabase/migrations/20261215_report_numbers.sql`).
 - El campo `No. de reporte` es de solo lectura. No vuelvas a generar números en el cliente ni a aceptar escritura manual.
-- Si un número ya existe en la nube, la sincronización muestra el error y conserva el reporte en cola. No lo sobrescribas.
+- Si un número ya existe en la nube, la sincronización muestra el error y conserva el reporte en cola. No lo sobrescribas. En el panel de sincronización, **Cambiar número** le da al reporte el siguiente número reservado (no se escribe a mano).
 - Sin conexión, solo se usan números ya reservados. Si el bloque está vacío, la app pide conexión.

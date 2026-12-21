@@ -678,12 +678,17 @@ function renderSync(){
 }
 function clearErr(id){var q=getQ();if(q[id]){delete q[id].lastError;delete q[id].lastErrorAt;setQ(q)}updBar()}
 function fixNo(id){
+  // con números del servidor no se escribe a mano: toma el siguiente número reservado
   var q=getQ(),r=q[id];if(!r)return;
-  var n=prompt("Nuevo número para el reporte "+(r.report_no||"")+":",r.report_no||"");
-  if(n===null||!(n=n.trim())||n===r.report_no)return;
+  var p=poolGet();
+  if(!p.length){say("Conéctate a internet para reservar un número nuevo.",true);refillNos();return}
+  var n=p[0];
+  if(!confirm("¿Darle al reporte "+(r.report_no||"")+" el número nuevo "+n+"? El número viejo no se usará."))return;
+  p.shift();poolSet(p);
+  q=getQ();r=q[id];if(!r)return;
   r.report_no=n;delete r.lastError;delete r.lastErrorAt;setQ(q);
   if(id===rid()&&$("rno"))$("rno").value=n;
-  updBar();sync();
+  refillNos();updBar();sync();
 }
 function dropQ(id){
   var r=getQ()[id];if(!r)return;
@@ -714,7 +719,7 @@ async function sync(){
       if(rec.id===rid()){await uploadPending();rec.photos=photoRefs();var qq=getQ();qq[rec.id]=rec;setQ(qq)}
       var payload=Object.assign({},rec);delete payload.lastError;delete payload.lastErrorAt;
       var r=await sb.from("service_reports").upsert(payload,{onConflict:"id"});
-      if(r.error){lastErr=r.error.code==="23505"?"El número "+rec.report_no+" ya existe en la nube. Crea un reporte nuevo.":(r.error.message||"error");markErr(rec.id,lastErr);if(!/network|fetch|Failed/i.test(lastErr))continue;break}
+      if(r.error){lastErr=r.error.code==="23505"?"El número "+rec.report_no+" ya existe en la nube. Toca Cambiar número para darle uno nuevo.":(r.error.message||"error");markErr(rec.id,lastErr);if(!/network|fetch|Failed/i.test(lastErr))continue;break}
       var cur=getQ();if(JSON.stringify(cur[rec.id])===JSON.stringify(rec)){delete cur[rec.id];setQ(cur)}
     }
   }catch(e){lastErr=String(e&&e.message||e);markErr(curId,lastErr)}
