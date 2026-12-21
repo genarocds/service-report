@@ -226,8 +226,16 @@ pad.addEventListener("pointermove",function(e){if(!drawing)return;var p=pt(e);ct
 ["pointerup","pointercancel"].forEach(function(n){pad.addEventListener(n,function(){drawing=false;saveSig()})});
 var SK=K+"-sig";
 function snap(){return bb?{url:pad.toDataURL("image/png"),w:padW,h:padH,bb:bb}:null}
-function saveSig(){try{var s=snap();if(s)localStorage.setItem(SK,JSON.stringify(s));else localStorage.removeItem(SK)}catch(e){}refresh()}
-function removeSig(){try{localStorage.removeItem(SK)}catch(e){}refresh()}
+function saveSig(){
+  var s=snap(),p=s?idbSet(SK,s):idbDel(SK);
+  p.catch(function(){if(s)say("No se pudo guardar la firma en este equipo. No cierres la app hasta terminar.",true)});
+  refresh();
+}
+function removeSig(){
+  try{localStorage.removeItem(SK)}catch(e){}
+  idbDel(SK).catch(function(){});
+  refresh();
+}
 function putSig(s){
   var img=new Image();
   img.onload=function(){
@@ -237,12 +245,18 @@ function putSig(s){
   };
   img.src=s.url;
 }
-function restoreSig(){try{var s=JSON.parse(localStorage.getItem(SK)||"null");if(s&&s.url&&s.bb)putSig(s)}catch(e){}}
+function restoreSig(){
+  idbGet(SK).catch(function(){return null}).then(function(s){return s||legacyMigra(SK)}).then(function(s){
+    if(s&&s.url&&s.bb)putSig(s);
+  }).catch(function(){});
+}
 window.addEventListener("resize",function(){
   var r=pad.getBoundingClientRect();if(Math.abs(r.width-padW)<2)return;
   var s=snap();sizePad();if(s)putSig(s);
 });
 $("clearSig").onclick=function(){sizePad();removeSig()};
+// guardar también al ocultar la app (cambio de app, bloqueo de pantalla, cierre)
+document.addEventListener("visibilitychange",function(){if(document.hidden&&bb&&!drawing)saveSig()});
 function sigImage(){
   if(!bb||!pad.width||!pad.height)return null;
   var r=pad.getBoundingClientRect(),k=pad.width/r.width,m=3;
@@ -484,10 +498,50 @@ $("reset").onclick=function(){
 
 
 
+/* ===== almacenamiento de firma y fotos: IndexedDB (cuota mucho mayor que localStorage) ===== */
+var IDB_NAME="svcreport",IDB_STORE="kv",idbP=null;
+function idbOpen(){
+  if(idbP)return idbP;
+  idbP=new Promise(function(res,rej){
+    if(!window.indexedDB)return rej(new Error("sin IndexedDB"));
+    var r=indexedDB.open(IDB_NAME,1);
+    r.onupgradeneeded=function(){r.result.createObjectStore(IDB_STORE)};
+    r.onsuccess=function(){res(r.result)};
+    r.onerror=function(){rej(r.error)};
+  });
+  idbP.catch(function(){idbP=null});
+  return idbP;
+}
+function idbTx(mode,fn){
+  return idbOpen().then(function(db){return new Promise(function(res,rej){
+    var t=db.transaction(IDB_STORE,mode),out;
+    try{out=fn(t.objectStore(IDB_STORE))}catch(e){rej(e);return}
+    t.oncomplete=function(){res(out?out.result:undefined)};
+    t.onerror=function(){rej(t.error)};
+    t.onabort=function(){rej(t.error||new Error("abort"))};
+  })});
+}
+function idbGet(k){return idbTx("readonly",function(st){return st.get(k)}).then(function(v){return v===undefined?null:v})}
+function idbSet(k,v){return idbTx("readwrite",function(st){return st.put(v,k)})}
+function idbDel(k){return idbTx("readwrite",function(st){return st.delete(k)})}
+// pasa un valor guardado en localStorage (versión anterior) a IndexedDB y lo quita de localStorage
+function legacyMigra(k){
+  var old=null;try{var v=localStorage.getItem(k);if(v)old=JSON.parse(v)}catch(e){}
+  if(!old)return Promise.resolve(null);
+  return idbSet(k,old).then(function(){try{localStorage.removeItem(k)}catch(e){}return old}).catch(function(){return old});
+}
+
 /* ===== fotos: hojas 2 y 3 del PDF ===== */
 var PK=K+"-photos",MAXP=8,photos=[];
-function loadPhotos(){try{photos=JSON.parse(localStorage.getItem(PK)||"[]")||[]}catch(e){photos=[]}renderPhotos()}
-function savePhotos(){try{localStorage.setItem(PK,JSON.stringify(photos));return true}catch(e){say("No hay espacio para guardar las fotos en el borrador. Se usarán en este PDF, pero no se recuperarán si cierras la app.",true);return false}}
+function loadPhotos(){
+  idbGet(PK).catch(function(){return null}).then(function(p){return p||legacyMigra(PK)}).then(function(p){
+    photos=Array.isArray(p)?p:[];renderPhotos();
+  });
+}
+function savePhotos(){
+  idbSet(PK,photos).catch(function(){say("No se pudieron guardar las fotos en este equipo. Se usarán en este PDF, pero no se recuperarán si cierras la app.",true)});
+  return true;
+}
 function renderPhotos(){
   var t=$("thumbs");t.innerHTML="";
   photos.forEach(function(p,i){
