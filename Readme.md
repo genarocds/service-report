@@ -34,6 +34,19 @@ The Supabase project URL and public (anon) key are set in `index.html`. The publ
 
 Reports are stored in the `service_reports` table, and photos in the `reportes-fotos` Storage bucket.
 
+## Google Calendar agenda
+
+The **Agenda** card lists the next 14 days of appointments from a Google Calendar. Tapping an appointment fills in the date, arrival and finish times (Puerto Rico time), customer (event title), address (location) and, if empty, the reason for call (description). Nothing is saved until the report is generated or the draft is saved as usual.
+
+It is read by the Supabase Edge Function `supabase/functions/calendar-agenda`, which requires a signed-in user:
+
+```bash
+supabase secrets set GOOGLE_CALENDAR_ICAL_URL="<secret iCal address of the calendar>"
+supabase functions deploy calendar-agenda
+```
+
+The secret iCal address is found in Google Calendar under the calendar's settings, in "Secret address in iCal format". Anyone with that link can read the calendar, so keep it out of the repository. Recurring events are shown only on their first date. The last copy of the agenda is kept on the device for offline use.
+
 ## Where data is stored on the device
 
 - Draft form and sync queue: `localStorage`.
