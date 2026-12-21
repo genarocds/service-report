@@ -665,8 +665,30 @@ function renderSync(){
     var st=r.lastError?"⚠ "+r.lastError+(r.lastErrorAt?" ("+new Date(r.lastErrorAt).toLocaleString()+")":""):"Esperando subir";
     d.textContent=head;
     var s2=document.createElement("div");s2.style.cssText="font-size:13px;color:"+(r.lastError?"var(--bad)":"var(--mut)");s2.textContent=st;
-    d.appendChild(s2);box.appendChild(d);
+    d.appendChild(s2);
+    if(r.lastError){
+      var acts=document.createElement("div");acts.style.cssText="display:flex;gap:8px;margin-top:6px;flex-wrap:wrap";
+      [["Cambiar número",function(){fixNo(id)}],["Reintentar",function(){clearErr(id);sync()}],["Eliminar",function(){dropQ(id)}]].forEach(function(b){
+        var x=document.createElement("button");x.type="button";x.textContent=b[0];x.onclick=b[1];acts.appendChild(x);
+      });
+      d.appendChild(acts);
+    }
+    box.appendChild(d);
   });
+}
+function clearErr(id){var q=getQ();if(q[id]){delete q[id].lastError;delete q[id].lastErrorAt;setQ(q)}updBar()}
+function fixNo(id){
+  var q=getQ(),r=q[id];if(!r)return;
+  var n=prompt("Nuevo número para el reporte "+(r.report_no||"")+":",r.report_no||"");
+  if(n===null||!(n=n.trim())||n===r.report_no)return;
+  r.report_no=n;delete r.lastError;delete r.lastErrorAt;setQ(q);
+  if(id===rid()&&$("rno"))$("rno").value=n;
+  updBar();sync();
+}
+function dropQ(id){
+  var r=getQ()[id];if(!r)return;
+  if(!confirm("¿Quitar el reporte "+(r.report_no||"")+" de la cola? No se subirá a la nube. Haz esto solo si ya está en la nube o no lo necesitas."))return;
+  var q=getQ();delete q[id];setQ(q);lastErr="";updBar();
 }
 function markErr(id,msg){var eq=getQ();if(id&&eq[id]){eq[id].lastError=msg;eq[id].lastErrorAt=Date.now();setQ(eq)}}
 function updBar(){
