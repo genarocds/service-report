@@ -258,15 +258,17 @@ function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+
 function fmtDate(d){if(!d)return"";var p=d.split("-");return p[1]+"/"+p[2]+"/"+p[0]}
 function checked(n){return[].filter.call(document.getElementsByName(n),function(c){return c.checked}).map(function(c){return c.value})}
 
+var FILL=[20,50,140];// azul oscuro (#14328C) para el texto que llena el técnico; lo impreso queda en negro
 function build(){
   var J=window.jspdf.jsPDF,doc=new J({unit:"pt",format:[608.04,792]}),S=.9;
+  function blue(){doc.setTextColor(FILL[0],FILL[1],FILL[2])}
   function ln(a,b,c,d,w){doc.setDrawColor(0);doc.setLineWidth(w||.7);doc.line(a*S,b*S,c*S,d*S)}
   function rc(x,y,w,h,lw){doc.setDrawColor(0);doc.setLineWidth(lw||.7);doc.rect(x*S,y*S,w*S,h*S)}
   function lab(s,x,y,o,sz){doc.setFont("helvetica","normal");doc.setFontSize(sz||7.5);doc.setTextColor(40);doc.text(s,x*S,y*S,o);doc.setTextColor(0)}
   function val(s,x,y,maxw,sz){
-    if(!s)return;doc.setFont("helvetica","normal");doc.setTextColor(0);var z=sz||12.5;doc.setFontSize(z);
+    if(!s)return;doc.setFont("helvetica","normal");blue();var z=sz||12.5;doc.setFontSize(z);
     while(z>6&&doc.getTextWidth(s)>maxw*S){z-=.5;doc.setFontSize(z)}
-    doc.text(s,x*S,y*S);
+    doc.text(s,x*S,y*S);doc.setTextColor(0);
   }
   function fld(label,v,x,y,right){
     lab(label,x,y);doc.setFontSize(7.5);var tw=doc.getTextWidth(label)/S;
@@ -274,14 +276,16 @@ function build(){
   }
   function cb(x,y,on,label){
     rc(x,y,16,16,1.2);
-    if(on){doc.setLineWidth(1.6);doc.line((x+3)*S,(y+3)*S,(x+13)*S,(y+13)*S);doc.line((x+13)*S,(y+3)*S,(x+3)*S,(y+13)*S)}
+    if(on){doc.setDrawColor(FILL[0],FILL[1],FILL[2]);doc.setLineWidth(1.6);doc.line((x+3)*S,(y+3)*S,(x+13)*S,(y+13)*S);doc.line((x+13)*S,(y+3)*S,(x+3)*S,(y+13)*S);doc.setDrawColor(0)}
     lab(label.toUpperCase(),x+22,y+12,null,8);
   }
 
   // header
   rc(15,15,638,83,1);ln(332,15,332,98,1);ln(512,22,512,90,.8);
-  lab("DATE: "+fmtDate($("rdate").value||today()),34,32,null,10);
-  doc.setFont("helvetica","bold");doc.setFontSize(10.5);doc.setTextColor(0);doc.text("REPORT NO. "+$("rno").value,322*S,32*S,{align:"right"});
+  lab("DATE:",34,32,null,10);doc.setFontSize(10);var dw=doc.getTextWidth("DATE:")/S+4;
+  doc.setFont("helvetica","normal");doc.setFontSize(10);blue();doc.text(fmtDate($("rdate").value||today()),(34+dw)*S,32*S);
+  doc.setFont("helvetica","bold");doc.setFontSize(10.5);blue();doc.text($("rno").value,322*S,32*S,{align:"right"});
+  var nw=doc.getTextWidth($("rno").value+" ")/S;doc.setTextColor(0);doc.text("REPORT NO.",(322-nw)*S,32*S,{align:"right"});
   doc.setFont("helvetica","bold");doc.setTextColor(0);var sz=30;doc.setFontSize(sz);
   sz=sz*(281*S)/doc.getTextWidth("SERVICE REPORT");doc.setFontSize(sz);doc.text("SERVICE REPORT",34*S,64*S);
   try{doc.addImage(LOGO,"JPEG",348*S,27*S,62*S,64*S)}catch(e){}
@@ -313,7 +317,7 @@ function build(){
   var txt=$("reason").value||"",z=12.5,lines,NL=ys.length-1;
   doc.setFont("helvetica","normal");
   do{doc.setFontSize(z);lines=doc.splitTextToSize(txt,(620)*S);z-=.5}while(lines.length>NL&&z>6.5);
-  doc.setTextColor(0);lines.slice(0,NL).forEach(function(s,i){doc.text(s,26*S,(ys[i+1]-5)*S)});
+  blue();lines.slice(0,NL).forEach(function(s,i){doc.text(s,26*S,(ys[i+1]-5)*S)});doc.setTextColor(0);
 
   // tables
   var T=627,B=866;
@@ -350,9 +354,9 @@ function build(){
     var cw3=(528-24)/3,infoBottom=64+28*(1+Math.ceil(info.length/3));
     var pfield=function(label,val,x,y,w){
       doc.setFont("helvetica","bold");doc.setFontSize(7);doc.setTextColor(90);doc.text(label,x,y);
-      doc.setFont("helvetica","normal");doc.setTextColor(0);var z=11.5;doc.setFontSize(z);
+      doc.setFont("helvetica","normal");doc.setTextColor(FILL[0],FILL[1],FILL[2]);var z=11.5;doc.setFontSize(z);
       while(z>6&&doc.getTextWidth(val||"")>w-4){z-=.5;doc.setFontSize(z)}
-      doc.text(val||"",x+2,y+13);doc.setDrawColor(150);doc.setLineWidth(.5);doc.line(x,y+16,x+w,y+16);
+      doc.text(val||"",x+2,y+13);doc.setTextColor(0);doc.setDrawColor(150);doc.setLineWidth(.5);doc.line(x,y+16,x+w,y+16);
     };
     var cw=254,gx=20,gy=18,x0=40,y0=infoBottom,ch=Math.floor((748-y0-gy)/2);
     for(var pg=0;pg<np;pg++){
@@ -413,8 +417,9 @@ function b64bytes(u){var b=atob(u.split(",")[1]),a=new Uint8Array(b.length);for(
 function buildDocx(){
   var D=window.docx,rec=record(),sg=sigImage();
   var run=function(t,o){return new D.TextRun(Object.assign({text:String(t==null?"":t),size:20},o||{}))};
-  var cell=function(t,w,bold){return new D.TableCell({width:{size:w,type:D.WidthType.DXA},children:[new D.Paragraph({children:[run(t,{bold:!!bold})]})]})};
-  var table=function(rows,cols){return new D.Table({width:{size:9360,type:D.WidthType.DXA},rows:rows.map(function(r,i){return new D.TableRow({tableHeader:i===0&&!!cols.hdr,children:r.map(function(c,j){return cell(c,cols.w[j],cols.hdr&&i===0)})})})})};
+  var FILLW="14328C";// azul oscuro para lo que llena el técnico
+  var cell=function(t,w,bold,fill){var o={bold:!!bold};if(fill)o.color=FILLW;return new D.TableCell({width:{size:w,type:D.WidthType.DXA},children:[new D.Paragraph({children:[run(t,o)]})]})};
+  var table=function(rows,cols){return new D.Table({width:{size:9360,type:D.WidthType.DXA},rows:rows.map(function(r,i){var head=cols.hdr&&i===0;return new D.TableRow({tableHeader:head,children:r.map(function(c,j){return cell(c,cols.w[j],head,cols.hdr?!head:j>0)})})})})};
   var status=(rec.visit_status==="complete")?"Complete":(rec.visit_status==="return_req"?"Return req.":"");
   var info=[["Report no.",rec.report_no],["Date",fmtDate(rec.report_date)],["Customer",rec.customer],["Address",rec.address],["Contact",rec.contact],["Title",rec.contact_title],["Ticket #",rec.ticket],["Machine serial no.",rec.serial_no],["Arrive",fmtTime(rec.arrive_time)],["Finish",fmtTime(rec.finish_time)],["Call type",(rec.call_types||[]).join(", ")],["Visit status",status],["Reason for call",rec.reason],["Field engineer",rec.engineer],["Name / Title (cliente)",rec.signer_name]];
   var kids=[new D.Paragraph({heading:D.HeadingLevel.HEADING_1,children:[run("Service Report",{bold:true,size:32})]}),
