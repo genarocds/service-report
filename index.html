@@ -237,6 +237,7 @@ function removeSig(){
   refresh();
 }
 function putSig(s){
+  if(!padW||!padH)return;// el formulario aún está oculto (inicio de sesión); se restaura al mostrarse
   var img=new Image();
   img.onload=function(){
     var k=Math.min(padW/s.w,padH/s.h),dw=s.w*k,dh=s.h*k,dx=(padW-dw)/2,dy=(padH-dh)/2;
@@ -710,7 +711,7 @@ function updBar(){
   $("cloud").textContent=t;
   if($("syncp")&&!$("syncp").hidden)renderSync();
   if(sessChecked||!sb)document.body.classList.toggle("locked",!(sb&&authed));
-  if(sb&&authed&&!pad.width)sizePad();
+  if(sb&&authed&&!pad.width){sizePad();restoreSig();refresh()}// al mostrarse el formulario: medir la firma y volver a ponerla
   if(sb&&authed)refillNos();
 }
 async function sync(){
