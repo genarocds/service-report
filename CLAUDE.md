@@ -43,7 +43,7 @@ Firma y fotos están en IndexedDB porque `localStorage` (~5 MB) se llenaba y los
 5. **Respeta el uso sin conexión.** Prueba online y offline al tocar persistencia local, caché del service worker, dependencias CDN o sincronización.
 6. **Valida en móvil.** La app usa cámara/galería, firma con punteros táctiles y APIs de descarga/compartir.
 7. **Muestra los fallos.** Informa al usuario cuando falle una librería PDF/Word, el guardado de fotos o firma, la autenticación o la sincronización.
-8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v8b`). La estrategia es *cache-first* con actualización en segundo plano.
+8. **Caché del service worker.** Al cambiar `index.html` o cualquier recurso cacheado, sube la versión de `C` en `sw.js` (actualmente `svc-v8c`). La estrategia es *cache-first* con actualización en segundo plano.
 9. **Dependencias.** No añadas librerías ni cambies versiones de CDN sin explicar el motivo y comprobar compatibilidad.
 10. **Documentación al día.** Actualiza `Readme.md` y este archivo cuando cambien arquitectura, configuración o comportamiento visible.
 11. **Sin secretos en el repo.** Nunca subas claves `service_role`, contraseñas ni tokens privados. Solo la clave pública (anon) va en el cliente.
