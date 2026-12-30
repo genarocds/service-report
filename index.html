@@ -830,7 +830,12 @@ async function openRecall(){
 $("recall").onclick=openRecall;
 /* ===== fin Supabase ===== */
 
-seed();load();if(!$("rdate").value)$("rdate").value=today();if(!$("rno").value.trim()){assignNo();save()}
+var HF=["customer","address","contact","ctitle","serial","engineer","signer"],HK="svc-hist-v1",HMAX=25;
+function histGet(){try{var o=JSON.parse(localStorage.getItem(HK)||"null");return o&&typeof o==="object"?o:{}}catch(e){return{}}}
+function histRender(){var h=histGet();HF.forEach(function(id){var el=$(id);if(!el)return;var dl=$("dl-"+id);if(!dl){dl=document.createElement("datalist");dl.id="dl-"+id;document.body.appendChild(dl);el.setAttribute("list","dl-"+id)}dl.innerHTML="";(Array.isArray(h[id])?h[id]:[]).forEach(function(v){var op=document.createElement("option");op.value=v;dl.appendChild(op)})})}
+function histAdd(id,v){v=(v||"").trim();if(!v)return;var h=histGet(),a=(Array.isArray(h[id])?h[id]:[]).filter(function(x){return x!==v});a.unshift(v);h[id]=a.slice(0,HMAX);try{localStorage.setItem(HK,JSON.stringify(h))}catch(e){}}
+HF.forEach(function(id){var el=$(id);if(el)el.addEventListener("change",function(){histAdd(id,this.value);histRender()})});
+seed();load();histRender();if(!$("rdate").value)$("rdate").value=today();if(!$("rno").value.trim()){assignNo();save()}
 sizePad();restoreSig();loadPhotos();refresh();
 })();
 </script>
